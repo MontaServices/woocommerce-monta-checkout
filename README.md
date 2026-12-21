@@ -22,7 +22,7 @@ Enter your Username/Password combination for the Monta API here.
 
 #### WooCommerce Classic
 
-Wij maken gebruik van Woocommerce Classic dus:
+We make use of Woocommerce Classic so:
 
 1. Add Page (empty)
 1. Insert _Shortcode_ element

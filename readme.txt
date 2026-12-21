@@ -43,7 +43,7 @@ Blue menu bar > Settings > Checkout options > Edit for a webshop.
 == Changelog ==
 
 #1.58.65
-* Fixed a once cent difference in the cart total when a coupon is applied
+* Fixed a one cent difference in the cart total when a coupon is applied
 * Total now use's Woocommerce's rounded cart totals
 
 #1.58.64
