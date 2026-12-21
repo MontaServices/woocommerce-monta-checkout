@@ -372,24 +372,30 @@ class Packing
     }
 
     /**
-     * @param $wc_price - Deprecated; Supposedly subtotal but sometimes includes shipping (other plugins calculate it)
+     * Cart total including the Monta shipping costs
+     * @param $wc_price - ignored
      * @return float
      * @throws \Exception
      */
     public static function shipping_total($wc_price = 0)
     {
-        // Get subtotal & discount total from cart directly
-        $subtotal = self::cartSubtotal();
-        $discount_total = WC()->cart->get_cart_discount_total() + WC()->cart->get_cart_discount_tax_total();
+        $cart = WC()->cart;
 
         $data = null;
         if (isset($_POST['montapacking'])) {
             $data = sanitize_post($_POST);
         }
-
+        
         $price = (float)self::get_shipping_total($data);
 
-        return $subtotal - $discount_total + $price;
+        // Use WooCommerce's rounded totals
+        $total = $cart->get_cart_contents_total() // Items after discount
+                    + $cart->get_cart_contents_tax() // Tax on discounted items
+                    + $cart->get_fee_total()
+                    + $cart->get_fee_tax()
+                    + $price;
+
+        return round($total, wc_get_price_decimals());
     }
 
     public static function shipping_calculate_html_output($data)

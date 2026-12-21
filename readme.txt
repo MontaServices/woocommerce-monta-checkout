@@ -42,6 +42,10 @@ Blue menu bar > Settings > Checkout options > Edit for a webshop.
 
 == Changelog ==
 
+#1.58.65
+* Fixed a once cent difference in the cart total when a coupon is applied
+* Total now use's Woocommerce's rounded cart totals
+
 #1.58.64
 * Fixed searching pickup points by another postal code in the pickup points modal
 * Pressing Enter in the postal code search field searches instead of submitting the checkout
