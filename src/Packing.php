@@ -5,6 +5,7 @@ namespace Monta;
 use Monta\CheckoutApiWrapper\MontapackingShipping;
 use Monta\CheckoutApiWrapper\Objects\Settings;
 use Monta\Helper\System;
+use Monta\Helper\OrderValue;
 
 class Packing
 {
@@ -935,6 +936,10 @@ class Packing
                 } else {
                     //monta_checkproductsonsku checken?
                     $price = $product->get_price();
+
+                    if (get_option('monta_order_value_after_coupons')) {
+                        $price = OrderValue::UnitPriceAfterCoupons($values, wc_prices_include_tax());
+                    }
 
                     if (get_option('monta_checkproductsonsku')) {
                         $api->addProduct(sku: $sku, quantity: $quantity, price: $price);
