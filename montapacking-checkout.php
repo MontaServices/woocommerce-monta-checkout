@@ -61,6 +61,7 @@ add_action('admin_init', function () {
     register_setting('montapacking-plugin-settings', 'monta_collect_name');
     register_setting('montapacking-plugin-settings', 'monta_show_zero_costs_as_free');
     register_setting('montapacking-plugin-settings', 'monta_afh_image_path');
+    register_setting('montapacking-plugin-settings', 'monta_order_value_after_coupons');
 });
 
 // Include installed Language packs
@@ -495,6 +496,17 @@ function montacheckout_render_settings()
                         <br><i style="font-size:12px">Role for which you want to exclude shipping discounts</i>
                     </td>
 
+                </tr>
+
+                <tr>
+                    <th scope="row"><label for="monta_order_value_after_coupons">Shipping threshold after coupons
+                    </label>
+                    </th>
+                    <td><input type="checkbox" name="monta_order_value_after_coupons"
+                               value="1" <?php checked('1', get_option('monta_order_value_after_coupons')); ?>/>
+                        <br><i style="font-size:12px">When enabled, the order amount after coupon discounts is used to check the free or discounted shipping threshold set in Monta Portal.</i>
+                        <br><i style="font-size:12px">When disabled the amount before coupon discount is used, which is the default behaviour.</i>
+                    </td>
                 </tr>
 
             </table>

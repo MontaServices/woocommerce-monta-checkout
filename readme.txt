@@ -42,6 +42,9 @@ Blue menu bar > Settings > Checkout options > Edit for a webshop.
 
 == Changelog ==
 
+#1.58.65
+* Added a setting to use the order amount after coupon discounts for the shipping threshold
+
 #1.58.64
 * Fixed searching pickup points by another postal code in the pickup points modal
 * Pressing Enter in the postal code search field searches instead of submitting the checkout
