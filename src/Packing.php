@@ -5,6 +5,9 @@ namespace Monta;
 use Monta\CheckoutApiWrapper\MontapackingShipping;
 use Monta\CheckoutApiWrapper\Objects\Settings;
 use Monta\Helper\System;
+use Monta\Helper\ProductHelper;
+use Monta\Helper\CouponHelper;
+use Monta\Helper\CartHelper;
 
 class Packing
 {
@@ -39,11 +42,7 @@ class Packing
 
         // Check if cart contains virtual products
         foreach ($cart_items as $cart_item) {
-            if (!empty($cart_item['variation_id'])) {
-                $product = wc_get_product($cart_item['variation_id']);
-            } else {
-                $product = wc_get_product($cart_item['product_id']);
-            }
+            $product = ProductHelper::getProductFromCart($cart_item['variation_id'], $cart_item['product_id']);
 
             if ($product && $product->is_virtual()) {
                 $has_virtual_products = true;
@@ -135,11 +134,7 @@ class Packing
 
         foreach ($order->get_items() as $cart_item) {
             if ($cart_item['quantity']) {
-                if ($cart_item['variation_id']) {
-                    $product = wc_get_product($cart_item['variation_id']);
-                } else {
-                    $product = wc_get_product($cart_item['product_id']);
-                }
+                $product = ProductHelper::getProductFromCart($cart_item['variation_id'], $cart_item['product_id']);
 
                 $virtual = $product->is_virtual();
 
@@ -379,7 +374,7 @@ class Packing
     public static function shipping_total($wc_price = 0)
     {
         // Get subtotal & discount total from cart directly
-        $subtotal = self::cartSubtotal();
+        $subtotal = CartHelper::cartSubtotal();
         $discount_total = WC()->cart->get_cart_discount_total() + WC()->cart->get_cart_discount_tax_total();
 
         $data = null;
@@ -465,16 +460,8 @@ class Packing
 
         $items = $woocommerce->cart->get_cart();
 
-        // verzendkosten op 0 zetten
-        // dit is voor de instelling 'sta gratis verzending toe' bij waardebonnen, zodat nu verzendprijs dan ook werkelijk op 0 wordt gezet
-        // dan hoef je de prijs verder ook niet meer te berekenen
-        $applied_coupons = WC()->cart->get_applied_coupons();
-        foreach ($applied_coupons as $coupon_code) {
-            $coupon = new \WC_Coupon($coupon_code);
-            if ($coupon->get_free_shipping()) {
-                return 0;
-            }
-        }
+        // If "Allow free Shipping" with coupons is allowed, set the price to 0.
+        if(CouponHelper::hasFreeShippingCoupon()) { return 0; }
 
         // TODO move duplicate code to central method
         $hasDigitalProducts = false;
@@ -914,14 +901,12 @@ class Packing
         $skuArray = [];
         $x = 0;
 
-        foreach ($items as $values) {
-            $product = wc_get_product($values['product_id']);
-            if ($values['variation_id']) {
-                $product = wc_get_product($values['variation_id']);
-            }
+        foreach ($items as $cart_item) {
+            $product = ProductHelper::getProductFromCart($cart_item['variation_id'], $cart_item['product_id']);
+
             if ($product->get_type() != "woosb") {
                 $sku = $product->get_sku();
-                $quantity = $values['quantity'] ?? 1;
+                $quantity = $cart_item['quantity'] ?? 1;
 
                 if (trim($sku)) {
                     $skuArray[$x] = [$sku, $quantity];
@@ -957,7 +942,7 @@ class Packing
             return null;
         }
 
-        $subtotal = self::cartSubtotal();
+        $subtotal = CartHelper::cartSubtotal();
         $subtotal_ex = WC()->cart->get_subtotal_tax();
 
         $api->setOrder($subtotal, $subtotal_ex);
@@ -971,19 +956,31 @@ class Packing
         do_action('woocommerce_cart_shipping_packages');
 
         $shippingOptions = $api->getShippingOptions($bStockStatus);
+
         switch ($type) {
             case 'delivery':
                 do_action('woocommerce_cart_shipping_packages');
-                if (esc_attr(get_option('monta_shippingcosts_fallback_woocommerce'))) {
-                    if ($shippingOptions != null && isset($shippingOptions[0]->code) == 'Monta' && isset($shippingOptions[0]->description) == 'Monta') {
-                        foreach ($shippingOptions[0]->options as $option) {
-                            $option->price = self::$WooCommerceShippingMethod['cost'];
-                        }
-                    }
+                $fallbackMethod = self::getWooCommerceShippingMethod('');
 
-                    do_action('woocommerce_cart_shipping_packages');
+                if (esc_attr(get_option('monta_shippingcosts_fallback_woocommerce')) 
+                    && $fallbackMethod != null) {
+                        foreach ($shippingOptions['DeliveryOptions'] as $timeframe) {
+                            foreach ($timeframe->options as $option) {
+
+                                // The wrapper returns this option only when the Monta API call failed
+                                if($option->code == "montapacking_standard") {
+                                    $option->price = $fallbackMethod['cost'];
+                                    $option->priceFormatted = '€' . $fallbackMethod['cost'];
+                                }
+
+                            }
+                        }
+
+                        do_action('woocommerce_cart_shipping_packages');
                 }
+
                 return $shippingOptions;
+
             case 'pickup':
             case 'collect':
                 return $shippingOptions;
@@ -1045,21 +1042,6 @@ class Packing
         return $value;
     }
 
-    public static function checkFreeShippingCouponCodes()
-    {
-        global $woocommerce;
-        if ($woocommerce->cart->get_applied_coupons()) {
-            foreach ($woocommerce->cart->get_applied_coupons() as $coupon) {
-                $getDetails = (new \WC_Coupon($coupon));
-
-                if ($getDetails->get_free_shipping()) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     /**
      * @param $package - Should be an array but sometimes a string? TODO investigate #110809
      * @return array|null
@@ -1090,43 +1072,31 @@ class Packing
             if (isset($class->min_amount) && $class->min_amount > 0) $item['minimum'] = (float)$class->min_amount;
 
             if ($chosenMethod == null || ($chosenMethod['cost'] != null && (float)$chosenMethod['cost'] > (float)$item['cost'])) {
-                if (!isset($item['requires']) || $item["requires"] == "") {
+                if (self::isMethodAvailable($item)) {
                     $chosenMethod = $item;
-                } else if ($item['requires'] == 'min_amount' && WC()->cart->get_cart_contents_total() >= (float)$item['minimum']) {
-                    $chosenMethod = $item;
-                } else if ($item['requires'] == 'both' || $item['requires'] == 'coupon' || $item['requires'] == 'either') {
-                    $applied_coupons = WC()->cart->get_applied_coupons();
-                    $hasFreeShipping = false;
-                    foreach ($applied_coupons as $coupon_code) {
-                        $coupon = new \WC_Coupon($coupon_code);
-                        if ($coupon->get_free_shipping()) {
-                            $hasFreeShipping = true;
-                        }
-                    }
-                    if ($hasFreeShipping) {
-                        if ($item['requires'] == 'coupon' || (WC()->cart->get_cart_contents_total() >= (float)$item['minimum'])) {
-                            $chosenMethod = $item;
-                        }
-                    } else {
-                        if ($item['requires'] == 'either' || (WC()->cart->get_cart_contents_total() >= (float)$item['minimum'])) {
-                            $chosenMethod = $item;
-                        }
-                    }
                 }
             }
         }
+
         return $chosenMethod;
     }
 
-    /** Get Cart subtotal (incl. tax)
-     * TODO move to custom Helper to reduce class size
-     * @return float
-     */
-    protected static function cartSubtotal()
+    private static function isMethodAvailable(array $item): bool
     {
-        // cart subtotal (excl.)
-        return WC()->cart->get_subtotal()
-            // plus cart taxes
-            + WC()->cart->get_subtotal_tax();
+        $hasCoupon = CouponHelper::hasFreeShippingCoupon();
+        $reachesMimimum = CartHelper::reachesMinimum($item['minimum'] ?? 0);
+
+        switch ($item['requires']) {
+            case 'min_amount':
+                return $reachesMimimum;
+            case 'coupon': 
+                return $hasCoupon;
+            case 'either':
+                return $reachesMimimum || $hasCoupon;
+            case 'both':
+                return $reachesMimimum && $hasCoupon;
+            default:
+                return true; // no requirement.
+        }
     }
 }
