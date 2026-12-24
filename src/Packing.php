@@ -7,6 +7,7 @@ use Monta\CheckoutApiWrapper\Objects\Settings;
 use Monta\Helper\System;
 use Monta\Helper\ProductHelper;
 use Monta\Helper\CouponHelper;
+use Monta\Helper\CartHelper;
 
 class Packing
 {
@@ -373,7 +374,7 @@ class Packing
     public static function shipping_total($wc_price = 0)
     {
         // Get subtotal & discount total from cart directly
-        $subtotal = self::cartSubtotal();
+        $subtotal = CartHelper::cartSubtotal();
         $discount_total = WC()->cart->get_cart_discount_total() + WC()->cart->get_cart_discount_tax_total();
 
         $data = null;
@@ -941,7 +942,7 @@ class Packing
             return null;
         }
 
-        $subtotal = self::cartSubtotal();
+        $subtotal = CartHelper::cartSubtotal();
         $subtotal_ex = WC()->cart->get_subtotal_tax();
 
         $api->setOrder($subtotal, $subtotal_ex);
@@ -1061,17 +1062,17 @@ class Packing
             if ($chosenMethod == null || ($chosenMethod['cost'] != null && (float)$chosenMethod['cost'] > (float)$item['cost'])) {
                 if (!isset($item['requires']) || $item["requires"] == "") {
                     $chosenMethod = $item;
-                } else if ($item['requires'] == 'min_amount' && WC()->cart->get_cart_contents_total() >= (float)$item['minimum']) {
+                } else if ($item['requires'] == 'min_amount' && CartHelper::reachesMinimum((float)$item['minimum'])) {
                     $chosenMethod = $item;
                 } else if ($item['requires'] == 'both' || $item['requires'] == 'coupon' || $item['requires'] == 'either') {
                     $hasFreeShipping = CouponHelper::hasFreeShippingCoupon();
 
                     if ($hasFreeShipping) {
-                        if ($item['requires'] == 'coupon' || (WC()->cart->get_cart_contents_total() >= (float)$item['minimum'])) {
+                        if ($item['requires'] == 'coupon' || CartHelper::reachesMinimum((float)$item['minimum'])) {
                             $chosenMethod = $item;
                         }
                     } else {
-                        if ($item['requires'] == 'either' || (WC()->cart->get_cart_contents_total() >= (float)$item['minimum'])) {
+                        if ($item['requires'] == 'either' || CartHelper::reachesMinimum((float)$item['minimum'])) {
                             $chosenMethod = $item;
                         }
                     }
@@ -1079,17 +1080,5 @@ class Packing
             }
         }
         return $chosenMethod;
-    }
-
-    /** Get Cart subtotal (incl. tax)
-     * TODO move to custom Helper to reduce class size
-     * @return float
-     */
-    protected static function cartSubtotal()
-    {
-        // cart subtotal (excl.)
-        return WC()->cart->get_subtotal()
-            // plus cart taxes
-            + WC()->cart->get_subtotal_tax();
     }
 }
