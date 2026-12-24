@@ -12,5 +12,15 @@ class CartHelper
 
         return false;
     }
-}
 
+    /** Get Cart subtotal (incl. tax)
+    * @return float
+    */
+    public static function cartSubtotal()
+    {
+        // cart subtotal (excl.)
+        return WC()->cart->get_subtotal()
+            // plus cart taxes
+            + WC()->cart->get_subtotal_tax();
+    }
+}

@@ -1060,25 +1060,31 @@ class Packing
             if (isset($class->min_amount) && $class->min_amount > 0) $item['minimum'] = (float)$class->min_amount;
 
             if ($chosenMethod == null || ($chosenMethod['cost'] != null && (float)$chosenMethod['cost'] > (float)$item['cost'])) {
-                if (!isset($item['requires']) || $item["requires"] == "") {
+                if (self::isMethodAvailable($item)) {
                     $chosenMethod = $item;
-                } else if ($item['requires'] == 'min_amount' && CartHelper::reachesMinimum((float)$item['minimum'])) {
-                    $chosenMethod = $item;
-                } else if ($item['requires'] == 'both' || $item['requires'] == 'coupon' || $item['requires'] == 'either') {
-                    $hasFreeShipping = CouponHelper::hasFreeShippingCoupon();
-
-                    if ($hasFreeShipping) {
-                        if ($item['requires'] == 'coupon' || CartHelper::reachesMinimum((float)$item['minimum'])) {
-                            $chosenMethod = $item;
-                        }
-                    } else {
-                        if ($item['requires'] == 'either' || CartHelper::reachesMinimum((float)$item['minimum'])) {
-                            $chosenMethod = $item;
-                        }
-                    }
                 }
             }
         }
+
         return $chosenMethod;
+    }
+
+    private static function isMethodAvailable(array $item): bool
+    {
+        $hasCoupon = CouponHelper::hasFreeShippingCoupon();
+        $reachesMimimum = CartHelper::reachesMinimum($item['minimum'] ?? 0);
+
+        switch ($item['requires']) {
+            case 'min_amount':
+                return $reachesMimimum;
+            case 'coupon': 
+                return $hasCoupon;
+            case 'either':
+                return $reachesMimimum || $hasCoupon;
+            case 'both':
+                return $reachesMimimum && $hasCoupon;
+            default:
+                return true; // no requirement.
+        }
     }
 }
