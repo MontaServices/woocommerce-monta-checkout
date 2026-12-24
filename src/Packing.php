@@ -11,14 +11,8 @@ use Monta\Helper\CartHelper;
 
 class Packing
 {
-    private static $WooCommerceShippingMethod = null;
-
     public static function shipping_package($packages)
     {
-        if (isset($packages[0])) {
-            self::$WooCommerceShippingMethod = self::getWooCommerceShippingMethod($packages[0]);
-        }
-
         return [];
     }
 
@@ -128,26 +122,7 @@ class Packing
 
     public static function checkout_store(\WC_Abstract_Order $order)
     {
-        // TODO move duplicate code to central method
-        $hasDigitalProducts = false;
-        $hasPhysicalProducts = false;
-
-        foreach ($order->get_items() as $cart_item) {
-            if ($cart_item['quantity']) {
-                $product = ProductHelper::getProductFromCart($cart_item['variation_id'], $cart_item['product_id']);
-
-                $virtual = $product->is_virtual();
-
-                if ($virtual) {
-                    $hasDigitalProducts = true;
-                } else {
-                    $hasPhysicalProducts = true;
-                }
-            }
-        }
-        if ($hasPhysicalProducts == false && $hasDigitalProducts == true) {
-            return;
-        }
+        if(ProductHelper::containsOnlyVirtualProducts($order->get_items())) { return; }
 
         $bMontapackingAdd = false;
 
@@ -463,22 +438,8 @@ class Packing
         // If "Allow free Shipping" with coupons is allowed, set the price to 0.
         if(CouponHelper::hasFreeShippingCoupon()) { return 0; }
 
-        // TODO move duplicate code to central method
-        $hasDigitalProducts = false;
-        $hasPhysicalProducts = false;
-        foreach ($items as $values) {
-            $virtual = $values['data']->is_virtual();
-
-            if ($virtual) {
-                $hasDigitalProducts = true;
-            } else {
-                $hasPhysicalProducts = true;
-            }
-        }
-
-        if ($hasPhysicalProducts == false && $hasDigitalProducts == true) {
-            return 0;
-        }
+        // A virtual product has no shipping costs.
+        if(ProductHelper::containsOnlyVirtualProducts($items)) { return 0; }
 
         if ($data === null) {
             if (isset($_POST['post_data'])) {
