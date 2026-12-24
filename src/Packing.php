@@ -956,19 +956,31 @@ class Packing
         do_action('woocommerce_cart_shipping_packages');
 
         $shippingOptions = $api->getShippingOptions($bStockStatus);
+
         switch ($type) {
             case 'delivery':
                 do_action('woocommerce_cart_shipping_packages');
-                if (esc_attr(get_option('monta_shippingcosts_fallback_woocommerce'))) {
-                    if ($shippingOptions != null && isset($shippingOptions[0]->code) == 'Monta' && isset($shippingOptions[0]->description) == 'Monta') {
-                        foreach ($shippingOptions[0]->options as $option) {
-                            $option->price = self::$WooCommerceShippingMethod['cost'];
-                        }
-                    }
+                $fallbackMethod = self::getWooCommerceShippingMethod('');
 
-                    do_action('woocommerce_cart_shipping_packages');
+                if (esc_attr(get_option('monta_shippingcosts_fallback_woocommerce')) 
+                    && $fallbackMethod != null) {
+                        foreach ($shippingOptions['DeliveryOptions'] as $timeframe) {
+                            foreach ($timeframe->options as $option) {
+
+                                // The wrapper returns this option only when the Monta API call failed
+                                if($option->code == "montapacking_standard") {
+                                    $option->price = $fallbackMethod['cost'];
+                                    $option->priceFormatted = '€' . $fallbackMethod['cost'];
+                                }
+
+                            }
+                        }
+
+                        do_action('woocommerce_cart_shipping_packages');
                 }
+
                 return $shippingOptions;
+
             case 'pickup':
             case 'collect':
                 return $shippingOptions;
